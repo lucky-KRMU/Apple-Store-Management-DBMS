@@ -26,7 +26,7 @@ export function AnalyticsView({ stores, selectedStoreId }) {
 
   const loadMargins = async () => {
     try {
-      const res = await fetch('/api/analytics/margins');
+      const res = await apiFetch('/api/analytics/margins');
       const json = await res.json();
       setMarginsData(json);
     } catch (e) {

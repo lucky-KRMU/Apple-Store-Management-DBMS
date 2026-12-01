@@ -1,4 +1,9 @@
 const express = require('express');
+const {
+  verifyManagerPinWithDb,
+  requireRole,
+  recordAuditEvent
+} = require('./security');
 
 module.exports = function createEnterpriseRouter(db) {
   const router = express.Router();
@@ -300,15 +305,16 @@ module.exports = function createEnterpriseRouter(db) {
   });
 
   // POST /reconciliation/close
-  router.post('/reconciliation/close', async (req, res, next) => {
+  router.post('/reconciliation/close', requireRole(db, ['Manager'], 'End-of-Day Till Reconciliation'), async (req, res, next) => {
     try {
       const {
         store_id, register_id, employee_id, manager_id, manager_pin,
         opening_float, actual_cash_counted, notes
       } = req.body;
 
-      if (!manager_pin || (manager_pin !== '8888' && manager_pin !== '1234')) {
-        return res.status(403).json({ error: 'Manager PIN authentication failed. Passcode required.' });
+      const pinAuth = await verifyManagerPinWithDb(db, req, manager_pin, 'Till Reconciliation Close');
+      if (!pinAuth.authorized) {
+        return res.status(pinAuth.status || 403).json({ error: pinAuth.error, code: pinAuth.code });
       }
 
       const storeId = store_id || 'ST-1';
@@ -363,21 +369,43 @@ module.exports = function createEnterpriseRouter(db) {
         success: true,
         reconciliation: insertRes.rows[0]
       });
+
+      await recordAuditEvent(db, {
+        store_id: storeId,
+        employee_id: manager_id || pinAuth.manager_id || employee_id || null,
+        action: 'TILL_RECONCILIATION_CLOSED',
+        entity_name: 'till_reconciliations',
+        record_id: recCode,
+        details: { register_id: regId, expected_cash: expected, actual_cash_counted: counted, variance, status },
+        actor_role: req.actorRole || 'Manager',
+        client_ip: req.clientIp
+      });
     } catch (err) {
       next(err);
     }
   });
 
   // POST /reconciliation/vault-drop
-  router.post('/reconciliation/vault-drop', async (req, res, next) => {
+  router.post('/reconciliation/vault-drop', requireRole(db, ['Manager'], 'Midday Safe Vault Drop'), async (req, res, next) => {
     try {
       const { store_id, employee_id, manager_witness_id, amount, bag_serial, notes } = req.body;
+      const finalBagSerial = bag_serial || `BAG-${Date.now().toString(36).toUpperCase()}`;
       const dropRes = await db.query(
         `INSERT INTO cash_vault_drops (store_id, employee_id, manager_witness_id, amount, bag_serial, notes)
          VALUES ($1, $2, $3, $4, $5, $6)
          RETURNING *`,
-        [store_id || 'ST-1', employee_id || 1, manager_witness_id || 2, parseFloat(amount), bag_serial || `BAG-${Date.now().toString(36).toUpperCase()}`, notes]
+        [store_id || 'ST-1', employee_id || 1, manager_witness_id || 2, parseFloat(amount), finalBagSerial, notes]
       );
+      await recordAuditEvent(db, {
+        store_id: store_id || 'ST-1',
+        employee_id: employee_id || null,
+        action: 'CASH_VAULT_DROP',
+        entity_name: 'cash_vault_drops',
+        record_id: finalBagSerial,
+        details: { amount: parseFloat(amount), manager_witness_id: manager_witness_id || 2 },
+        actor_role: req.actorRole || 'Manager',
+        client_ip: req.clientIp
+      });
       res.json({ success: true, vault_drop: dropRes.rows[0] });
     } catch (err) {
       next(err);
@@ -389,15 +417,8 @@ module.exports = function createEnterpriseRouter(db) {
   // ==========================================
   router.post('/manager/verify-pin', async (req, res) => {
     const { pin, action } = req.body;
-    if (pin === '8888' || pin === '1234') {
-      return res.json({
-        authorized: true,
-        manager_name: 'Store Leader (Authorized)',
-        action: action || 'General Override',
-        timestamp: new Date().toISOString()
-      });
-    }
-    return res.status(403).json({ authorized: false, error: 'Invalid Manager PIN' });
+    const pinAuth = await verifyManagerPinWithDb(db, req, pin, action || 'General Override');
+    return res.status(pinAuth.status).json(pinAuth);
   });
 
   // ==========================================

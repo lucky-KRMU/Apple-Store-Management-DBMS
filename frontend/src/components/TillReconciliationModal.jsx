@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { apiFetch } from "../services/api.js";
 import X from "lucide-react/dist/esm/icons/x.js";
 import DollarSign from "lucide-react/dist/esm/icons/dollar-sign.js";
 import Lock from "lucide-react/dist/esm/icons/lock.js";
@@ -33,7 +34,7 @@ export function TillReconciliationModal({ isOpen, onClose, storeId = "ST-1", reg
   const fetchCurrentTill = async () => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/reconciliation/current?store_id=${storeId}&register_id=${registerId}`);
+      const res = await apiFetch(`/api/reconciliation/current?store_id=${storeId}&register_id=${registerId}`);
       const data = await res.json();
       setCurrentTill(data);
       if (data.expected_cash) {
@@ -51,7 +52,7 @@ export function TillReconciliationModal({ isOpen, onClose, storeId = "ST-1", reg
     setSubmitting(true);
     setError(null);
     try {
-      const res = await fetch("/api/reconciliation/close", {
+      const res = await apiFetch("/api/reconciliation/close", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -80,7 +81,7 @@ export function TillReconciliationModal({ isOpen, onClose, storeId = "ST-1", reg
     setSubmitting(true);
     setError(null);
     try {
-      const res = await fetch("/api/reconciliation/vault-drop", {
+      const res = await apiFetch("/api/reconciliation/vault-drop", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

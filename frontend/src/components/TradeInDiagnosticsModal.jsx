@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { apiFetch } from "../services/api.js";
 import X from "lucide-react/dist/esm/icons/x.js";
 import BatteryCharging from "lucide-react/dist/esm/icons/battery-charging.js";
 import ShieldAlert from "lucide-react/dist/esm/icons/shield-alert.js";
@@ -30,7 +31,7 @@ export function TradeInDiagnosticsModal({ isOpen, onClose, onApplyCredit }) {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/api/trade-ins/diagnostics", {
+      const res = await apiFetch("/api/trade-ins/diagnostics", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

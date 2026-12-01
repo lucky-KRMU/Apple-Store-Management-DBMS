@@ -4,6 +4,7 @@ import Lock from "lucide-react/dist/esm/icons/lock.js";
 import ShieldAlert from "lucide-react/dist/esm/icons/shield-alert.js";
 import Check from "lucide-react/dist/esm/icons/check.js";
 import Delete from "lucide-react/dist/esm/icons/delete.js";
+import { apiFetch } from "../services/api.js";
 
 export function ManagerPINModal({ isOpen, onClose, onAuthorized, actionTitle = "Managerial Override" }) {
   if (!isOpen) return null;
@@ -31,7 +32,7 @@ export function ManagerPINModal({ isOpen, onClose, onAuthorized, actionTitle = "
     setSubmitting(true);
     setError(null);
     try {
-      const res = await fetch("/api/manager/verify-pin", {
+      const res = await apiFetch("/api/manager/verify-pin", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ pin: candidatePin, action: actionTitle })

@@ -60,7 +60,7 @@ import TillReconciliationModal from "./components/TillReconciliationModal.jsx";
 import TradeInDiagnosticsModal from "./components/TradeInDiagnosticsModal.jsx";
 import DigitalWalletPassModal from "./components/DigitalWalletPassModal.jsx";
 import ManagerPINModal from "./components/ManagerPINModal.jsx";
-import { api } from "./services/api.js";
+import { api, getActiveSecurityRole, setActiveSecuritySession } from "./services/api.js";
 
 export const CURRENCY_CONFIG = {
   USD: { symbol: '$', rate: 1.0, label: 'USD ($)', flag: '🇺🇸', name: 'US Dollar' },
@@ -3218,7 +3218,7 @@ function Sidebar({ activeTab, setActiveTab, currentStore, currentRole }) {
       group: 'Enterprise & Supply',
       items: [
         { id: 'transfers', label: 'Supply Chain Hub', icon: ArrowLeftRight },
-        { id: 'governance', label: 'Governance & Audits', icon: ShieldCheck },
+        { id: 'governance', label: 'Security & Audits', icon: ShieldCheck, badge: 'RBAC' },
       ]
     },
     {
@@ -3285,8 +3285,8 @@ function Sidebar({ activeTab, setActiveTab, currentStore, currentRole }) {
           <span className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.6)]" title="System Online"></span>
         </div>
         <div className="pt-2 border-t border-white/[0.06] text-[10px] text-zinc-400 flex items-center justify-between">
-          <span className="truncate max-w-[140px]">{currentStore ? currentStore.name : '75 Retail Nodes'}</span>
-          <span className="font-mono text-zinc-500 shrink-0">ACID 100%</span>
+          <span className="truncate max-w-[125px]">{currentStore ? currentStore.name : '75 Retail Nodes'}</span>
+          <span className="font-mono text-emerald-400/90 shrink-0">TLS • HMAC</span>
         </div>
       </div>
     </aside>
@@ -3304,7 +3304,8 @@ export default function App() {
     return 'dashboard';
   };
   const [activeTab, setActiveTab] = useState(getInitialTab);
-  const [currentRole, setCurrentRole] = useState('Manager');
+  const [currentRole, setCurrentRole] = useState(getActiveSecurityRole);
+  const [securitySessionVerified, setSecuritySessionVerified] = useState(false);
   const [isLiveQueueOpen, setIsLiveQueueOpen] = useState(false);
   const [selectedCurrency, setSelectedCurrency] = useState('USD');
   const [isTillReconcileOpen, setIsTillReconcileOpen] = useState(false);
@@ -3374,11 +3375,26 @@ export default function App() {
 
   useEffect(() => {
     loadStores();
+    handleRoleChange(currentRole, { silent: true });
   }, []);
 
   useEffect(() => {
     loadAllData();
   }, [selectedStoreId]);
+
+  const handleRoleChange = async (newRole, opts = {}) => {
+    setCurrentRole(newRole);
+    setActiveSecuritySession({ role: newRole });
+    try {
+      const session = await api.issueSecuritySession(newRole, selectedStoreId || 'ALL');
+      setSecuritySessionVerified(Boolean(session?.token));
+    } catch (err) {
+      if (!opts.silent) {
+        console.warn('Could not renew HMAC security session:', err.message);
+      }
+      setSecuritySessionVerified(false);
+    }
+  };
 
   const loadStores = async () => {
     try {
@@ -3423,7 +3439,7 @@ export default function App() {
         onRefresh={loadAllData}
         isRefreshing={isRefreshing}
         currentRole={currentRole}
-        onRoleChange={setCurrentRole}
+        onRoleChange={handleRoleChange}
         onOpenLiveQueue={() => setIsLiveQueueOpen(true)}
         selectedCurrency={selectedCurrency}
         onCurrencyChange={setSelectedCurrency}
@@ -3527,7 +3543,8 @@ export default function App() {
                 <GovernanceView
                   selectedStoreId={selectedStoreId}
                   currentRole={currentRole}
-                  onRoleChange={setCurrentRole}
+                  onRoleChange={handleRoleChange}
+                  securitySessionVerified={securitySessionVerified}
                 />
               )}
 

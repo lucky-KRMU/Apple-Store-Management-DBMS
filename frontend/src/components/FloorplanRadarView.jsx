@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { apiFetch } from "../services/api.js";
 import Users from "lucide-react/dist/esm/icons/users.js";
 import Smartphone from "lucide-react/dist/esm/icons/smartphone.js";
 import Laptop from "lucide-react/dist/esm/icons/laptop.js";
@@ -31,7 +32,7 @@ export function FloorplanRadarView({ stores, selectedStoreId }) {
   const fetchZones = async () => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/floorplan/zones?store_id=${activeStore}`);
+      const res = await apiFetch(`/api/floorplan/zones?store_id=${activeStore}`);
       const data = await res.json();
       setZones(data);
     } catch (e) {
@@ -45,7 +46,7 @@ export function FloorplanRadarView({ stores, selectedStoreId }) {
     e.preventDefault();
     if (!selectedTable) return;
     try {
-      await fetch(`/api/floorplan/zones/${selectedTable.table_id}/seat`, {
+      await apiFetch(`/api/floorplan/zones/${selectedTable.table_id}/seat`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -67,7 +68,7 @@ export function FloorplanRadarView({ stores, selectedStoreId }) {
 
   const handleReleaseTable = async (tableId) => {
     try {
-      await fetch(`/api/floorplan/zones/${tableId}/release`, {
+      await apiFetch(`/api/floorplan/zones/${tableId}/release`, {
         method: "PUT"
       });
       fetchZones();

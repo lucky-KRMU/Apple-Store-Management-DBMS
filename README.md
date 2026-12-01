@@ -8,7 +8,7 @@
 *Course:* Advanced Database Management Systems (DBMS)  
 *Institution:* K.R. Mangalam University | Academic Capstone Report  
 *Repository:* [Apple StoreOS Enterprise](https://github.com/Sahil-Chadha/apple)  
-*Live Application:* `http://localhost:5001` (Unified Full-Stack Deployment)
+*Live Application:* [https://apple-store-management-dbmssss-n5hb.vercel.app/](https://apple-store-management-dbmssss-n5hb.vercel.app/) (Vercel Cloud Deployment) · Local: `http://localhost:5001`
 
 ---
 
@@ -128,6 +128,45 @@ FOR UPDATE OF i;
 
 #### 4. PostgreSQL Connection Pooling (`pg.Pool`)
 Employs an intelligent pooler with connection reuse and keepalive timeouts. When deploying to serverless environments (Vercel), it automatically normalizes connection strings to Supabase **Transaction Mode Pooler (Port 6543)**, avoiding client connection exhaustion.
+
+---
+
+## 🔒 Data Security & Integrity Architecture
+
+Apple StoreOS enforces a **multi-layered, production-implemented data security model** across the HTTP API gateway (`backend/security.js`, `backend/server.js`, `backend/enterprise_routes.js`), React client (`frontend/src/components/GovernanceView.jsx`), and PostgreSQL 17 engine:
+
+### Implemented Security Controls & Live Features
+1. **Cryptographic HMAC-SHA256 Role Sessions (`POST /api/security/session`):**  
+   Switching operator roles issues a signed HMAC-SHA256 session token (`X-StoreOS-Token`) verified via constant-time `crypto.timingSafeEqual`. Tampered or malformed tokens are rejected with `HTTP 401 INVALID_SESSION_TOKEN` and logged as `SECURITY_TOKEN_REJECTED`.
+2. **Server-Side RBAC Enforcement (`requireRole`):**  
+   Every privileged mutation validates the caller's verified role server-side and returns `HTTP 403 RBAC_FORBIDDEN` (logging `RBAC_ACCESS_DENIED` to `audit_logs`) on unauthorized access:
+   - `Manager` Only: `PUT /api/products/:id`, `POST /api/reconciliation/close`, `POST /api/reconciliation/vault-drop`, `POST /api/seed`, `POST /api/security/probe-rbac`
+   - `Inventory` or `Manager`: `POST /api/transfers`, `PUT /api/transfers/:id/status`, `POST /api/replenishment`, `PUT /api/replenishment/:id/status`
+   - `Genius` or `Manager`: `POST /api/genius/parts/use`, `POST /api/genius/diagnostics`
+3. **Role-Based Customer PII Masking (`applyCustomerPiiMask`):**  
+   `GET /api/customers` and `GET /api/customers/:id` automatically redact sensitive customer PII (`email`, `phone`, `apple_id`, flagged with `pii_masked: true`) at the API layer when accessed by `Specialist` or `Inventory` roles, while granting full visibility to `Manager` and `Genius`.
+4. **Tamper-Evident SHA-256 Hash-Chained Audit Ledger (`POST /api/security/verify-audit-chain`):**  
+   Security events, POS checkouts (`SALE_COMPLETED`), till closes (`TILL_RECONCILIATION_CLOSED`), and vault drops (`CASH_VAULT_DROP`) append cryptographic `prev_hash` and `integrity_hash` links inside `audit_logs.details`. The full chain can be audited live against PostgreSQL.
+5. **Brute-Force PIN Lockout & Constant-Time Verification (`verifyManagerPinWithDb`):**  
+   `POST /api/manager/verify-pin` and `POST /api/reconciliation/close` hash candidate PINs with SHA-256 (`crypto.timingSafeEqual`) against `employees.manager_pin`. Five invalid attempts within 120 seconds trigger an IP-scoped **60-second lockout (`HTTP 429 PIN_LOCKOUT_ACTIVE`)** logged as `SECURITY_PIN_LOCKOUT`, and `POST /api/employees` uses safe explicit `RETURNING` projections so `manager_pin` is never leaked.
+6. **HTTP Hardening Headers & Sliding-Window Rate Limiting:**  
+   Express disables `X-Powered-By`, attaches `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, `X-XSS-Protection`, and `Strict-Transport-Security`, and enforces an API rate limiter (`240 req / 60s` per IP with `X-RateLimit-*` response headers).
+7. **SQL Injection (SQLi) Shield & Parameterized Queries (`POST /api/security/test-sqli-guard`):**  
+   Every PostgreSQL query binds inputs via `$1..$N` placeholders, eliminating SQLi execution risk. A live diagnostic firewall (`detectSqliPattern`) inspects test payloads for `SQL_BOOLEAN_BYPASS`, `SQL_UNION_SELECT`, stacked statements, and time-blind probes while logging `SQLI_PROBE_BLOCKED`.
+8. **ACID Concurrency Locking, Dual-Control Cash Custody & Schema Guardrails:**  
+   POS checkouts execute inside `BEGIN ... COMMIT / ROLLBACK` with `FOR UPDATE OF i` row locks; safe vault drops log `bag_serial` and `manager_witness_id`; trade-ins require `icloud_unlocked`; and PostgreSQL enforces 163+ `CHECK` and 52+ `FOREIGN KEY` constraints (`GET /api/security/status`) with sanitized error mapping (`23505`, `23503`, `23514`, `P0001`).
+9. **Interactive Security & Audits Governance Center (`/?tab=governance`):**  
+   Live dashboard displaying DB SSL status, schema constraint counts, SHA-256 chain head hash, live PII masking preview, and one-click security verifiers for RBAC probing, audit-chain validation, and SQLi defense testing.
+
+### Security Endpoints Summary
+| Endpoint | Purpose | Protection Mechanism |
+| :--- | :--- | :--- |
+| `POST /api/security/session` | Issues role-bound session token | HMAC-SHA256 signed payload (`12h` TTL) + `ROLE_SESSION_ISSUED` audit |
+| `GET /api/security/status` | Live posture & DB guardrails | Queries `pg_stat_ssl`, `information_schema` constraints & `audit_logs` |
+| `POST /api/security/verify-audit-chain` | Verifies log immutability | Recomputes sequential SHA-256 `prev_hash` → `integrity_hash` links |
+| `POST /api/security/probe-rbac` | Tests server-side RBAC boundary | Enforces `Manager` role (`403 RBAC_FORBIDDEN` for lower roles) |
+| `POST /api/security/test-sqli-guard` | Verifies SQLi query binding | Parameterized `$1` lookup + pattern signature telemetry |
+| `POST /api/manager/verify-pin` | Authorizes store overrides | SHA-256 `timingSafeEqual` + 5-attempt `429` brute-force lockout |
 
 ---
 
@@ -327,7 +366,7 @@ CREATE TABLE cash_vault_drops (
 
 ### Highlighted Features & Visual Production Traces
 
-The system runs live at `http://localhost:5001` backed by PostgreSQL 17. Below are the production visual traces of the highlighted features captured with live database data:
+The system is deployed live at **[https://apple-store-management-dbmssss-n5hb.vercel.app/](https://apple-store-management-dbmssss-n5hb.vercel.app/)** (and runs locally at `http://localhost:5001`) backed by PostgreSQL 17. Below are the production visual traces of the highlighted features captured with live database data:
 
 | Feature Dimension | Visual Production Trace | Architectural Description |
 | :--- | :--- | :--- |

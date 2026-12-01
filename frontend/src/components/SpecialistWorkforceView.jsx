@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { apiFetch } from "../services/api.js";
 import Users from "lucide-react/dist/esm/icons/users.js";
 import Clock from "lucide-react/dist/esm/icons/clock.js";
 import Award from "lucide-react/dist/esm/icons/award.js";
@@ -41,15 +42,15 @@ export function SpecialistWorkforceView({ stores, selectedStoreId, employees = [
     setLoading(true);
     try {
       if (activeTab === "incentives") {
-        const res = await fetch(`/api/specialists/performance?store_id=${activeStore}`);
+        const res = await apiFetch(`/api/specialists/performance?store_id=${activeStore}`);
         const data = await res.json();
         setPerformance(data);
       } else if (activeTab === "timeclock") {
-        const res = await fetch(`/api/specialists/time-logs?store_id=${activeStore}`);
+        const res = await apiFetch(`/api/specialists/time-logs?store_id=${activeStore}`);
         const data = await res.json();
         setTimeLogs(data);
       } else if (activeTab === "schedules") {
-        const res = await fetch(`/api/specialists/schedules?store_id=${activeStore}`);
+        const res = await apiFetch(`/api/specialists/schedules?store_id=${activeStore}`);
         const data = await res.json();
         setSchedules(data);
       }
@@ -64,7 +65,7 @@ export function SpecialistWorkforceView({ stores, selectedStoreId, employees = [
     e.preventDefault();
     if (!clockEmpId) return;
     try {
-      const res = await fetch("/api/specialists/time-clock", {
+      const res = await apiFetch("/api/specialists/time-clock", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -89,7 +90,7 @@ export function SpecialistWorkforceView({ stores, selectedStoreId, employees = [
     e.preventDefault();
     if (!shiftEmpId) return;
     try {
-      await fetch("/api/specialists/schedules", {
+      await apiFetch("/api/specialists/schedules", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
